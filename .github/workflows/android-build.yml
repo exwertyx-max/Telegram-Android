@@ -28,6 +28,28 @@ jobs:
                      "build-tools;36.0.0" \
                      "ndk;27.2.12479018"
 
+      - name: Insert API keys
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          [[ "$API_ID" =~ ^[0-9]+$ ]] || { echo "TELEGRAM_API_ID is missing or wrong"; exit 1; }
+          [[ "$API_HASH" =~ ^[0-9a-f]{32}$ ]] || { echo "TELEGRAM_API_HASH is missing or wrong"; exit 1; }
+          FILE=TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          sed -i \
+            -e "s/APP_ID = 4;/APP_ID = $API_ID;/" \
+            -e "s/APP_HASH = \"[^\"]*\";/APP_HASH = \"$API_HASH\";/" \
+            -e 's/SAFETYNET_KEY = "[^"]*";/SAFETYNET_KEY = "";/' \
+            -e 's/SUPPORTS_PASSKEYS = true;/SUPPORTS_PASSKEYS = false;/' \
+            -e 's/SUPPORTS_FPNV = true;/SUPPORTS_FPNV = false;/' \
+            "$FILE"
+          grep -qF "int APP_ID = $API_ID;" "$FILE"
+          grep -qF "APP_HASH = \"$API_HASH\";" "$FILE"
+          grep -qF 'SAFETYNET_KEY = "";' "$FILE"
+          grep -qF 'SUPPORTS_PASSKEYS = false;' "$FILE"
+          grep -qF 'SUPPORTS_FPNV = false;' "$FILE"
+          echo "API keys inserted"
+
       - name: Build Telegram APK
         run: ./gradlew :TMessagesProj_App:assembleAfatRelease --stacktrace
 
@@ -35,6 +57,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TeleVoice-APK
+          retention-days: 1
           path: |
             **/build/outputs/apk/**/*.apk
             **/build/outputs/apk/*.apk
